@@ -1,7 +1,7 @@
 const { client, MessageMedia } = require('../config/wwebjsConfig');
 const { getRandomFileFromDrive } = require('./googleDrive');
 const GroupContact = require('../models/contacts');
-let advertMessages = require('../adverts');
+const advertContact = require('../config/advertContact');
 
 const timeDelay = require('../UTILS/timeDelay');
 const mapLimit = require('../UTILS/mapLimit');
@@ -40,7 +40,7 @@ const getRandomMentionContacts = async () => {
 
 /**
  * Posts 5 random media files from Google Drive as WhatsApp statuses
- * with random advert captions. Scheduled to run daily at 19:00.
+ * with the shop's contact details. Scheduled to run daily at 19:00.
  */
 const postStatus = async () => {
     console.log(`Posting ${STATUS_COUNT} daily status updates...`);
@@ -52,10 +52,6 @@ const postStatus = async () => {
     } catch (err) {
         console.warn('⚠️ Could not fetch mention contacts:', err.message);
     }
-
-    const mentionText = mentionContacts
-        .map((c) => `@${c.id.user}`)
-        .join(' ');
 
     for (let i = 0; i < STATUS_COUNT; i++) {
         try {
@@ -74,16 +70,8 @@ const postStatus = async () => {
                 unsafeMime: true,
             });
 
-          /*   const randomCaption =
-                advertMessages[Math.floor(Math.random() * advertMessages.length)];
-
-            const caption = mentionText
-                ? `${randomCaption}\n\n${mentionText}`
-                : randomCaption;
- */
-const caption= 'We are located at Shop 1, Pick N Pay Mall, 1st FLoor (Upstairs from TM), Ground Entrance Between Post Office and Bank ABC ATM'
             await client.sendMessage('status@broadcast', media, {
-                caption,
+                caption: advertContact,
                 ...(mentionContacts.length > 0 && { mentions: mentionContacts }),
             });
 

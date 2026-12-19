@@ -1,6 +1,7 @@
 const timeDelay = require('../UTILS/timeDelay');
 const { client, MessageMedia, restartClient } = require('../config/wwebjsConfig');
 let advertMessages = require('../adverts');
+const advertContact = require('../config/advertContact');
 const contacts = require('../models/busContacts');
 const { getRandomFileFromDrive } = require('./googleDrive');
 
@@ -105,7 +106,7 @@ const sendAdMedia = async (group) => {
           return;
       }
 
-      await safeSendMessage(group, media);
+      await safeSendMessage(group, media, { caption: advertContact });
 
       console.log('Media message sent successfully.');
 
