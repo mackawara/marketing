@@ -1,6 +1,6 @@
 const { client } = require('../config/wwebjsConfig');
 const config = require('../config');
-const { safeSendMessage } = require('./advertServices');
+const { safeSendMessage } = require('./safeSend');
 const timeDelay = require('../UTILS/timeDelay');
 
 // STAFF_NUMBERS is a comma-separated list of "Name=number" pairs, e.g.

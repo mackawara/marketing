@@ -9,12 +9,11 @@ process.on('uncaughtException', (err) => {
 
 const connectDB = require("./config/database");
 const config = require("./config");
-const { client, MessageMedia, startClientHealthHeartbeat, startupHealthCheck, setClientReady, restartClient } = require("./config/wwebjsConfig");
+const { client, startClientHealthHeartbeat, startupHealthCheck, setClientReady, restartClient } = require("./config/wwebjsConfig");
 const qrcode = require("qrcode-terminal");
-const contacts = require("./models/busContacts");
-const { advertService, sendAdMedia } = require("./services/advertServices");const { postStatus } = require('./services/statusService');const { initDriveCache } = require("./services/googleDrive");
+const { initDriveCache } = require("./services/googleDrive");
 const { harvestGroupContacts } = require("./services/harvestContacts");
-const channelService = require("./services/channel.service");
+const { MARKETING_SCHEDULE, runScheduled } = require("./services/marketing/schedule");
 const { STAFF_REMINDERS } = require("./services/staffReminders");
 const { startWebhookServer } = require("./services/webhookServer");
 
@@ -23,7 +22,7 @@ const { cleanupBeforeInit } = require('./UTILS/cleanupChrome');
 let isReadyBootstrapComplete = false;
 // connect to mongodb before running anything on the app
 connectDB().then(async () => {
-  // Fetch and log Google Drive file URLs at startup
+  // List the Google Drive pictures at startup
   await initDriveCache();
 
   // Receives Standuply results. Independent of the WhatsApp client, so
@@ -73,35 +72,23 @@ connectDB().then(async () => {
     //functions abd resources
     //Helper Functions
     const cron = require("node-cron");
-    const path = require("path");
-    const fs = require("fs");
-    //joining path of directory
-
-    //passsing directoryPath and callback function
-    //read fromm assets folder and send
 
     // All schedules are local business time. Without an explicit timezone
     // node-cron uses the system TZ, which is UTC on the server — so these were
     // firing two hours earlier than intended.
     const CRON_TZ = { timezone: 'Africa/Harare' };
 
-    // Adverts at 07:25, 13:25 and 18:25 CAT
-    cron.schedule(`25 7,13,18 * * *`, async () => {
-      try {
-        await advertService();
-      } catch (err) {
-        console.error('[cron:advertService] Unhandled error:', err);
-      }
-    }, CRON_TZ);
-
-    // Post WhatsApp status at 09:25, 11:25 and 16:25 CAT
-    cron.schedule('25 16,11,9 * * *', async () => {
-      try {
-        await postStatus();
-      } catch (err) {
-        console.error('[cron:postStatus] Unhandled error:', err);
-      }
-    }, CRON_TZ);
+    // Group, Status and channel posts, and the weekly report. The timetable
+    // lives in services/marketing/schedule.js.
+    for (const job of MARKETING_SCHEDULE) {
+      cron.schedule(job.schedule, async () => {
+        try {
+          await runScheduled(job);
+        } catch (err) {
+          console.error(`[cron:marketing:${job.name}] Unhandled error:`, err);
+        }
+      }, CRON_TZ);
+    }
 
     // Harvest group contacts daily at 02:00 CAT
     cron.schedule('0 2 * * *', async () => {
@@ -132,16 +119,6 @@ connectDB().then(async () => {
       console.log('[cron:recycle] Scheduled daily client recycle.');
       await restartClient('scheduled-daily-recycle');
     }, CRON_TZ);
-
-    // Post tech tip to channel daily at 09:00
-    // cron.schedule('0 9 * * *', async () => {
-    //   try {
-    //     await channelService.postRandomTechTip();
-    //     console.log('Daily tech tip posted to channel');
-    //   } catch (error) {
-    //     console.error('Failed to post tech tip:', error);
-    //   }
-    // });
 
     // Initial harvest 30s after startup
     setTimeout(() => harvestGroupContacts().catch(err => console.error('[startup:harvestGroupContacts] Unhandled error:', err)), 30000);
