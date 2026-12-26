@@ -11,8 +11,10 @@ const config = {
     MARKETING_DB_STRING: process.env.MARKETING_DB_STRING,
     GOOGLE_API_KEY: process.env.GOOGLE_API_KEY,
     GOOGLE_DRIVE_FOLDER_ID: process.env.GOOGLE_DRIVE_FOLDER_ID,
+    // Optional: "channel-create" and "channel use" save these from WhatsApp.
     CHANNEL_ID: process.env.CHANNEL_ID,
-    CHANNEL_NAME: process.env.CHANNEL_NAME || "Tech Updates & Solutions",
+    CHANNEL_LINK: process.env.CHANNEL_LINK,
+    CHANNEL_NAME: process.env.CHANNEL_NAME || "Venta Tech Tips & Offers",
     VENTA_WIFI_CHATBOT: process.env.VENTA_WIFI_CHATBOT,
     STAFF_NUMBERS: process.env.STAFF_NUMBERS,
     STANDUPLY_WEBHOOK_SECRET: process.env.STANDUPLY_WEBHOOK_SECRET,

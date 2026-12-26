@@ -2,11 +2,14 @@ const { client } = require("../wwebjsConfig");
 const config = require("../../config");
 const timeDelay = require("../../UTILS/timeDelay");
 const isProductEnquiry = require("../isProductEnquiry");
-const { advertService } = require("../../services/advertServices");
+const { forwardToGroups, handleStopRequest } = require("../../services/advertServices");
 const { harvestGroupContacts } = require("../../services/harvestContacts");
 const channelService = require("../../services/channel.service");
 const { STAFF_REMINDERS } = require("../../services/staffReminders");
-const busGroupsModel = require("../../models/busContacts");
+const store = require("../../services/marketing/store");
+const { handleMarketingCommand } = require("../../services/marketing/commands");
+const { parseEnquiry } = require("../../services/marketing/compose");
+const { runJob } = require("../../services/marketing/jobs");
 const saveMediaToFile = require("../../UTILS/saveImages");
 const fs = require("fs").promises;
 const isGroup = (inputString) => {
@@ -52,13 +55,8 @@ const clientOn = async (arg1, arg2) => {
             const media = await msg.downloadMedia();
 
             saveMediaToFile(media, uniqueName);
-          } else if (msg.body.toLowerCase() === "broadcast") {
-            // Deliberately not awaited — this is a long-running job kicked off
-            // by an admin command. The explicit catch is what makes that a
-            // choice rather than an unhandled rejection.
-            advertService().catch((err) =>
-              console.error("[clientOn:broadcast] advertService failed:", err),
-            );
+          } else if (await handleMarketingCommand(msgBody)) {
+            return;
           } else if (msg.body.toLowerCase() === "harvest") {
             await client.sendMessage(me, "🔍 Starting contact harvest...");
             harvestGroupContacts().catch((err) =>
@@ -92,10 +90,10 @@ const clientOn = async (arg1, arg2) => {
           } else if (msg.body.toLowerCase() === "channel-create") {
             // Create channel only when admin triggers it
             try {
-              if (config.CHANNEL_ID) {
+              if ((await channelService.getChannel()).id) {
                 await client.sendMessage(
                   me,
-                  "⚠️ Channel already exists. CHANNEL_ID is already set in config.",
+                  '⚠️ A channel is already set up. Send "channels" to see it.',
                 );
                 return;
               }
@@ -114,10 +112,13 @@ const clientOn = async (arg1, arg2) => {
                   `❌ Failed to create channel: ${result}`,
                 );
               } else {
-                const channelId = result.nid._serialized;
+                await channelService.useChannel(
+                  result.nid._serialized,
+                  result.inviteLink,
+                );
                 await client.sendMessage(
                   me,
-                  `✅ Channel created successfully!\n\nChannel ID: ${channelId}\n\nPlease add this to your .env file:\nCHANNEL_ID=${channelId}`,
+                  `✅ ${config.CHANNEL_NAME} is ready, and posts will go out there on schedule.\n\nShare this link so people can follow it: ${result.inviteLink}`,
                 );
               }
             } catch (error) {
@@ -129,16 +130,11 @@ const clientOn = async (arg1, arg2) => {
           }
         }
         if (msg.from == ventaWifiChatbot) {
-          // forward message to all groups in busContacts
-          const groups = await busGroupsModel.find({}, "serialisedNumber");
-          for (const group of groups) {
-            try {
-              await msg.forward(group.serialisedNumber);
-            } catch (err) {
-              console.warn(`[clientOn] Failed to forward to ${group.serialisedNumber}: ${err.message}`);
-            }
-            await timeDelay(Math.floor(Math.random() * 10 + 3) * 1000);
-          }
+          // Not awaited: it waits its turn behind any marketing job and then
+          // takes a while, one group at a time.
+          runJob(`forward:${msg.id._serialized}`, () => forwardToGroups(msg)).catch((err) =>
+            console.error("[clientOn:forward] forwardToGroups failed:", err),
+          );
         }
 
         const keywords = {
@@ -169,28 +165,29 @@ const clientOn = async (arg1, arg2) => {
 
         if (chat.isGroup) {
           console.log(chat.id._serialized);
-          const contact = await busGroupsModel.findOne({
-            serialisedNumber: chat.id._serialized,
-          });
-
-          if (!contact) {
-            const newContact = new busGroupsModel({
-              serialisedNumber: chat.id._serialized,
-              notifyName: chat.name,
+          try {
+            // New groups are saved switched off: not every group the number is
+            // in is a place to advertise.
+            const isNew = await store.addGroup({
+              id: chat.id._serialized,
+              name: chat.name,
               number: chat.id.user,
-              group: chat.name,
-              date: new Date().toISOString().slice(0, 10),
             });
-            try {
-              // Was un-awaited, so this try/catch could never catch anything —
-              // the rejection landed after the block had already exited.
-              await newContact.save();
-            } catch (err) {
-              console.error(
-                `[clientOn] Could not save group ${chat.id._serialized}:`,
-                err.message,
+            const added =
+              isNew && (await store.getGroups()).find((g) => g.id === chat.id._serialized);
+            if (added) {
+              await client.sendMessage(
+                me,
+                `🆕 New group: *${added.name}*\n\nIt gets no adverts until you allow it. If its rules permit them, send: group ${added.position} on`,
               );
             }
+
+            if (await handleStopRequest(msg, chat)) return;
+          } catch (err) {
+            console.error(
+              `[clientOn] Group handling failed for ${chat.id._serialized}:`,
+              err.message,
+            );
           }
           // NOTE: the keyword matching itself is unchanged (see F14) — it still
           // splits on spaces and compares case-sensitively, so multi-word
@@ -219,6 +216,12 @@ const clientOn = async (arg1, arg2) => {
           !msg.hasMedia
         ) {
           // this is a message to the inbox whic could be an enquiry
+          const enquiry = parseEnquiry(msgBody);
+          if (enquiry) {
+            store
+              .logEnquiry(enquiry.code, enquiry.surface)
+              .catch((err) => console.error("[clientOn] Could not record enquiry:", err.message));
+          }
           try {
             await chat.markUnread();
           } catch (err) {

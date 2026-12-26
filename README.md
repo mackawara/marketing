@@ -1,6 +1,14 @@
 # marketing
 A whatsapp bot for marketting products
 
+It posts to WhatsApp groups, Status and a channel on a schedule, and is controlled from the admin's phone. How it works, the commands and how to change the messages: [docs/whatsapp-marketing.md](docs/whatsapp-marketing.md).
+
+## Tests
+
+```bash
+npm test
+```
+
 ## Run health/restart test mode
 
 Use a separate startup command that enables faster heartbeat logging for client stability testing:

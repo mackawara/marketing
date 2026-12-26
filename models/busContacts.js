@@ -24,6 +24,15 @@ const busGroupsSchema = new mongoose.Schema({
     // De-duplicate the collection before deploying or the index build fails.
     unique: true,
   },
+  // How often this group gets a post: 'daily', 'normal', 'weekly' or 'off'
+  // (config/marketing.js). Groups saved before this field existed have none and
+  // are treated as 'normal'; new groups start 'off' until the admin allows them.
+  adPace: { type: String, required: false },
+  // Why adPace is 'off', shown in the admin's "groups" list.
+  adNote: { type: String, required: false },
+  lastAdAt: { type: Date, required: false },
+  // Failed sends in a row. Reset by a successful one.
+  adFailures: { type: Number, required: false },
 });
 
 const busGroupsModel = mongoose.model("bizGroups", busGroupsSchema);
